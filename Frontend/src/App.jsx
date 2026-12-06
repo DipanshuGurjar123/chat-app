@@ -2,29 +2,40 @@ import { useEffect } from "react";
 import socket from "./socket";
 
 function App() {
+    const conversationId = "6b15471db1fed29c41ccfe87";
 
     useEffect(() => {
-        console.log("App component loaded");
+    const joinRoom = () => {
+        console.log("Socket Connected:", socket.id);
+        socket.emit("joinRoom", conversationId);
+    };
 
-        socket.on("connect", () => {
-            console.log("Connected:", socket.id);
-        });
+    const joinedRoom = (roomId) => {
+        console.log("Successfully joined room:", roomId);
+    };
 
-        socket.on("connect_error", (error) => {
-            console.log("Connection Error:", error.message);
-        });
+    const joinRoomError = (error) => {
+        console.log("Room Join Error:", error);
+    };
 
-        socket.on("disconnect", () => {
-            console.log("Disconnected");
-        });
+    const receiveMessage = (newMessage) => {
+        console.log("New Message Received:", newMessage);
+    };
 
-        return () => {
-            socket.off("connect");
-            socket.off("connect_error");
-            socket.off("disconnect");
-        };
+    socket.on("connect", joinRoom);
+    socket.on("joinedRoom", joinedRoom);
+    socket.on("joinRoomError", joinRoomError);
+    socket.on("receiveMessage", receiveMessage);
 
-    }, []);
+    socket.connect();
+
+    return () => {
+        socket.off("connect", joinRoom);
+        socket.off("joinedRoom", joinedRoom);
+        socket.off("joinRoomError", joinRoomError);
+        socket.off("receiveMessage", receiveMessage);
+    };
+}, []);
 
     return <h1>Chat App</h1>;
 }

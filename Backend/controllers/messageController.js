@@ -1,6 +1,7 @@
 const messageModel = require("../models/messageModel");
 const conversationModel = require("../models/conversationModel");
 const mongoose = require("mongoose");
+const { getIO } = require("../config/socket");
 
 const sendMessage = async (req, res) => {
     try {
@@ -38,6 +39,11 @@ const sendMessage = async (req, res) => {
             sender: req.userId,
             message: message.trim()
         });
+
+        // Emit message to conversation room //
+        const io = getIO();
+
+        io.to(conversationId).emit("receiveMessage", newMessage);
 
         res.status(201).json({
             success: true,
