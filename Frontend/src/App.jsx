@@ -1,13 +1,19 @@
 
 import { useEffect, useState } from "react";
 import Auth from "./components/Auth";
+import UserList from "./components/UserList";
 import socket from "./socket";
+import api from "./services/api";
 
 function App() {
     const [isAuthenticated, setIsAuthenticated] = useState(
         Boolean(localStorage.getItem("token"))
     );
 
+    const [selectedUser, setSelectedUser] = useState(null);
+    const [selectedConversation, setSelectedConversation] = useState(null);
+
+    // Socket connection
     useEffect(() => {
         if (!isAuthenticated) return;
 
@@ -40,33 +46,93 @@ function App() {
         };
     }, [isAuthenticated]);
 
+    // Login
     const handleLogin = () => {
         setIsAuthenticated(true);
     };
 
+    // Logout
     const handleLogout = () => {
         socket.disconnect();
 
         localStorage.removeItem("token");
         localStorage.removeItem("user");
 
+        setSelectedUser(null);
         setIsAuthenticated(false);
+    };
+
+    // Select User
+    const handleSelectUser = async (user) => {
+        try {
+            const response = await api.post("/conversation/create", {
+                userId: user._id
+            });
+
+            setSelectedUser(user);
+
+            setSelectedConversation(response.data.conversation);
+
+            console.log("Conversation:", response.data.conversation);
+
+        } catch (error) {
+            console.log(
+                error.response?.data?.message || error.message
+            );
+        }
     };
 
     return (
         <div>
             {isAuthenticated ? (
-                <div className="min-h-screen flex flex-col items-center justify-center gap-5">
-                    <h1 className="text-3xl font-bold">
-                        Welcome to Chat App!
-                    </h1>
+                <div className="min-h-screen bg-gray-100 p-5">
 
-                    <button
-                        onClick={handleLogout}
-                        className="rounded-lg bg-red-600 px-6 py-3 text-white hover:bg-red-700"
-                    >
-                        Logout
-                    </button>
+                    <div className="mb-5 flex items-center justify-between">
+                        <h1 className="text-2xl font-bold">
+                            Welcome to Chat App!
+                        </h1>
+
+                        <button
+                            onClick={handleLogout}
+                            className="rounded-lg bg-red-600 px-5 py-2 text-white hover:bg-red-700"
+                        >
+                            Logout
+                        </button>
+                    </div>
+
+                    <div className="grid gap-5 md:grid-cols-2">
+
+                        {/* Users List */}
+                        <div className="rounded-lg bg-white shadow">
+                            <UserList
+                                onSelectUser={handleSelectUser}
+                            />
+                        </div>
+
+                        {/* Selected User */}
+                        <div className="rounded-lg bg-white p-5 shadow">
+                            {selectedUser ? (
+                                <div>
+                                    <h2 className="text-xl font-bold">
+                                        {selectedUser.name}
+                                    </h2>
+
+                                    <p className="mt-2 text-gray-500">
+                                        {selectedUser.email}
+                                    </p>
+
+                                    <p className="mt-2 text-sm text-gray-500">
+                                        Conversation ID: {selectedConversation?._id}
+                                    </p>
+                                </div>
+                            ) : (
+                                <p className="text-gray-500">
+                                    Select a user to start chatting
+                                </p>
+                            )}
+                        </div>
+
+                    </div>
                 </div>
             ) : (
                 <Auth onLogin={handleLogin} />
