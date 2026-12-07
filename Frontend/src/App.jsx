@@ -4,6 +4,7 @@ import Auth from "./components/Auth";
 import UserList from "./components/UserList";
 import socket from "./socket";
 import api from "./services/api";
+import ChatWindow from "./components/ChatWindow";
 
 function App() {
     const [isAuthenticated, setIsAuthenticated] = useState(
@@ -110,23 +111,23 @@ function App() {
                         </div>
 
                         {/* Selected User */}
-                        <div className="rounded-lg bg-white p-5 shadow">
-                            {selectedUser ? (
-                                <div>
-                                    <h2 className="text-xl font-bold">
-                                        {selectedUser.name}
-                                    </h2>
+                        <div className="rounded-lg bg-white shadow">
+                            {selectedConversation ? (
+                                <>
+                                    <div className="border-b p-4">
+                                        <h2 className="text-xl font-bold">
+                                            {selectedUser.name}
+                                        </h2>
 
-                                    <p className="mt-2 text-gray-500">
-                                        {selectedUser.email}
-                                    </p>
+                                        <p className="text-sm text-gray-500">
+                                            {selectedUser.email}
+                                        </p>
+                                    </div>
 
-                                    <p className="mt-2 text-sm text-gray-500">
-                                        Conversation ID: {selectedConversation?._id}
-                                    </p>
-                                </div>
+                                    <ChatWindow conversation={selectedConversation} />
+                                </>
                             ) : (
-                                <p className="text-gray-500">
+                                <p className="p-5 text-gray-500">
                                     Select a user to start chatting
                                 </p>
                             )}
