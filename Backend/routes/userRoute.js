@@ -1,5 +1,5 @@
 const express = require("express");
-const { registerUser, loginUser, getProfile } = require("../controllers/userController");
+const { registerUser, loginUser, getProfile, getAllUsers } = require("../controllers/userController");
 
 const authMiddleware = require("../middleware/auth");
 
@@ -15,5 +15,7 @@ userRouter.get("/profile", authMiddleware, getProfile, (req, res) => {
         userId: req.userId
     });
 });
+
+userRouter.get("/all", authMiddleware, getAllUsers);
 
 module.exports = userRouter;
