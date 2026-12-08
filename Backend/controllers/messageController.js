@@ -134,6 +134,13 @@ const deleteMessage = async (req, res) => {
 
         await messageModel.findByIdAndDelete(messageId);
 
+        const io = getIO();
+
+        io.to(message.conversationId.toString()).emit("messageDeleted", {
+            messageId: message._id,
+            conversationId: message.conversationId
+        });
+
         res.status(200).json({
             success: true,
             message: "Message deleted successfully"

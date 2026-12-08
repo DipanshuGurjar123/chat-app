@@ -35,6 +35,7 @@ function Auth({ onLogin }) {
 
                 localStorage.setItem("token", token);
                 localStorage.setItem("user", JSON.stringify(user));
+                console.log("Login User:", user);
 
                 alert(`Welcome ${user.name}!`);
 
