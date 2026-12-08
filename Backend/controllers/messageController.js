@@ -40,6 +40,11 @@ const sendMessage = async (req, res) => {
             message: message.trim()
         });
 
+        await newMessage.populate(
+            "sender",
+            "name email profileImage"
+        );
+
         // Emit message to conversation room //
         const io = getIO();
 

@@ -11,8 +11,13 @@ function App() {
         Boolean(localStorage.getItem("token"))
     );
 
-    const [selectedUser, setSelectedUser] = useState(null);
-    const [selectedConversation, setSelectedConversation] = useState(null);
+    const [selectedUser, setSelectedUser] = useState(() => {
+        return JSON.parse(localStorage.getItem("selectedUser")) || null;
+    });
+
+    const [selectedConversation, setSelectedConversation] = useState(() => {
+        return JSON.parse(localStorage.getItem("selectedConversation")) || null;
+    });
 
     // Socket connection
     useEffect(() => {
@@ -59,6 +64,9 @@ function App() {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
 
+        localStorage.removeItem("selectedUser");
+        localStorage.removeItem("selectedConversation");
+
         setSelectedUser(null);
         setIsAuthenticated(false);
     };
@@ -70,16 +78,16 @@ function App() {
                 userId: user._id
             });
 
+            const conversation = response.data.conversation;
+
             setSelectedUser(user);
+            setSelectedConversation(conversation);
 
-            setSelectedConversation(response.data.conversation);
-
-            console.log("Conversation:", response.data.conversation);
+            localStorage.setItem("selectedUser", JSON.stringify(user));
+            localStorage.setItem("selectedConversation", JSON.stringify(conversation));
 
         } catch (error) {
-            console.log(
-                error.response?.data?.message || error.message
-            );
+            console.log(error.response?.data?.message || error.message);
         }
     };
 

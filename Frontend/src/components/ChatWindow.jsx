@@ -1,6 +1,8 @@
 
 import { useEffect, useState } from "react";
 import api from "../services/api";
+import MessageInput from "./MessageInput";
+import socket from "../socket";
 
 function ChatWindow({ conversation }) {
     const [messages, setMessages] = useState([]);
@@ -30,42 +32,108 @@ function ChatWindow({ conversation }) {
 
     useEffect(() => {
         if (conversation?._id) {
+            setMessages([]);
             fetchMessages();
         }
     }, [conversation?._id]);
 
-    if (loading) {
-        return <p className="p-4">Loading messages...</p>;
-    }
+    useEffect(() => {
+        if (!conversation?._id) return;
 
-    if (error) {
-        return <p className="p-4 text-red-500">{error}</p>;
-    }
+        const handleJoinedRoom = (conversationId) => {
+            console.log("Successfully joined room:", conversationId);
+        };
+
+        const handleJoinRoomError = (error) => {
+            console.log("Room Join Error:", error);
+        };
+
+        socket.on("joinedRoom", handleJoinedRoom);
+        socket.on("joinRoomError", handleJoinRoomError);
+
+        socket.emit("joinRoom", conversation._id);
+
+        return () => {
+            socket.off("joinedRoom", handleJoinedRoom);
+            socket.off("joinRoomError", handleJoinRoomError);
+        };
+    }, [conversation?._id]);
+
+    useEffect(() => {
+        const handleReceiveMessage = (newMessage) => {
+            console.log("Socket Message ID:", newMessage?._id);
+
+            setMessages((prevMessages) => {
+                const alreadyExists = prevMessages.some(
+                    (message) => message?._id === newMessage._id
+                );
+
+                if (alreadyExists) {
+                    return prevMessages;
+                }
+
+                return [...prevMessages, newMessage];
+            });
+        };
+
+        socket.on("receiveMessage", handleReceiveMessage);
+
+        return () => {
+            socket.off("receiveMessage", handleReceiveMessage);
+        };
+    }, []);
+
+    const handleMessageSent = (newMessage) => {
+        setMessages((prevMessages) => {
+            const alreadyExists = prevMessages.some(
+                (message) => message?._id === newMessage._id
+            );
+
+            if (alreadyExists) {
+                return prevMessages;
+            }
+
+            return [...prevMessages, newMessage];
+        });
+    };
 
     return (
-        <div className="space-y-3 p-4">
-            <h2 className="text-xl font-bold">
-                Messages
-            </h2>
+        <div className="flex h-[500px] flex-col">
 
-            {messages.length === 0 ? (
-                <p className="text-gray-500">
-                    No messages yet. Start a conversation!
-                </p>
-            ) : (
-                messages.map((message) => (
-                    <div
-                        key={message._id}
-                        className="rounded-lg bg-gray-100 p-3"
-                    >
-                        <p className="text-sm font-semibold">
-                            {message.sender?.name}
-                        </p>
+            {/* Messages */}
+            <div className="flex-1 space-y-3 overflow-y-auto p-4">
 
-                        <p>{message.message}</p>
-                    </div>
-                ))
-            )}
+                {loading ? (
+                    <p>Loading messages...</p>
+                ) : error ? (
+                    <p className="text-red-500">{error}</p>
+                ) : messages.length === 0 ? (
+                    <p className="text-gray-500">
+                        No messages yet. Start a conversation!
+                    </p>
+                ) : (
+                    messages.filter(Boolean).map((message) => (
+                        <div
+                            key={message._id}
+                            className="rounded-lg bg-gray-100 p-3"
+                        >
+                            <p className="text-sm font-semibold">
+                                {message.sender?.name || "You"}
+                            </p>
+
+                            <p>{message.message}</p>
+                        </div>
+                    ))
+                )}
+
+            </div>
+
+            {/* Message Input */}
+            <MessageInput
+                conversationId={conversation._id}
+                onMessageSent={handleMessageSent}
+            />
+
         </div>
     );
 }
