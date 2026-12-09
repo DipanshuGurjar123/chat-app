@@ -19,6 +19,8 @@ function App() {
         return JSON.parse(localStorage.getItem("selectedConversation")) || null;
     });
 
+    const [onlineUsers, setOnlineUsers] = useState([]);
+
     // Socket connection
     useEffect(() => {
         if (!isAuthenticated) return;
@@ -51,6 +53,19 @@ function App() {
             socket.disconnect();
         };
     }, [isAuthenticated]);
+
+    useEffect(() => {
+        const handleOnlineUsers = (users) => {
+            console.log("Online Users:", users);
+            setOnlineUsers(users);
+        };
+
+        socket.on("onlineUsers", handleOnlineUsers);
+
+        return () => {
+            socket.off("onlineUsers", handleOnlineUsers);
+        };
+    }, []);
 
     // Login
     const handleLogin = () => {
@@ -115,12 +130,13 @@ function App() {
                         <div className="rounded-lg bg-white shadow">
                             <UserList
                                 onSelectUser={handleSelectUser}
+                                onlineUsers={onlineUsers}
                             />
                         </div>
 
                         {/* Selected User */}
                         <div className="rounded-lg bg-white shadow">
-                            {selectedConversation ? (
+                            {selectedConversation && selectedUser ? (
                                 <>
                                     <div className="border-b p-4">
                                         <h2 className="text-xl font-bold">

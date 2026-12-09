@@ -1,8 +1,9 @@
 
 import { useEffect, useState } from "react";
 import api from "../services/api";
+import UserItem from "./UserItem";
 
-function UserList({ onSelectUser }) {
+function UserList({ onSelectUser, onlineUsers = [] }) {
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -10,15 +11,12 @@ function UserList({ onSelectUser }) {
     const fetchUsers = async () => {
         try {
             const response = await api.get("/user/all");
-
             setUsers(response.data.users);
-
         } catch (error) {
             setError(
                 error.response?.data?.message ||
                 "Failed to fetch users"
             );
-
         } finally {
             setLoading(false);
         }
@@ -49,25 +47,12 @@ function UserList({ onSelectUser }) {
             ) : (
                 <div className="space-y-3">
                     {users.map((user) => (
-                        <div
+                        <UserItem
                             key={user._id}
-                            onClick={() => onSelectUser(user)}
-                            className="flex cursor-pointer items-center gap-3 rounded-lg border p-3"
-                        >
-                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-600">
-                                {user.name.charAt(0).toUpperCase()}
-                            </div>
-
-                            <div>
-                                <h3 className="font-semibold">
-                                    {user.name}
-                                </h3>
-
-                                <p className="text-sm text-gray-500">
-                                    {user.email}
-                                </p>
-                            </div>
-                        </div>
+                            user={user}
+                            onSelectUser={onSelectUser}
+                            isOnline={onlineUsers.includes(user._id)}
+                        />
                     ))}
                 </div>
             )}

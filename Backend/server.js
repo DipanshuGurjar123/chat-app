@@ -1,33 +1,45 @@
+
 const express = require("express");
 const http = require("http");
 const jwt = require("jsonwebtoken");
-const { Server } = require("socket.io");
-require("dotenv").config();
 const cors = require("cors");
+const mongoose = require("mongoose");
+const { Server } = require("socket.io");
+
+require("dotenv").config();
+
+// Routes
 const userRouter = require("./routes/userRoute");
 const conversationRouter = require("./routes/conversationRoute");
 const messageRouter = require("./routes/messageRoute");
-const mongoose = require("mongoose");
+
+// Models and Config
 const conversationModel = require("./models/conversationModel");
+const connectDB = require("./config/db");
 const { setIO } = require("./config/socket");
 
-const connectDB = require("./config/db")
-
+// Express App
 const app = express();
-
-// Create HTTP server and Socket.IO server //
 const server = http.createServer(app);
 
+// Middleware
+app.use(cors());
+app.use(express.json());
+
+// Socket.IO
 const io = new Server(server, {
     cors: {
         origin: "*",
-        methods: ["GET", "POST"]
+        methods: ["GET", "POST", "PATCH", "DELETE"]
     }
 });
 
 setIO(io);
 
-// Socket.IO JWT Authentication //
+// Online Users Tracking
+const onlineUsers = new Map();
+
+// Socket Authentication
 io.use((socket, next) => {
     const token = socket.handshake.auth?.token;
 
@@ -41,68 +53,110 @@ io.use((socket, next) => {
         socket.userId = decoded.userId;
 
         next();
-
     } catch (error) {
         next(new Error("Authentication error: Invalid or expired token"));
     }
 });
 
+// Socket Connection
 io.on("connection", (socket) => {
-    console.log("User connected:", socket.id);
-    console.log("Authenticated User:", socket.userId);
+    console.log("User connected:", socket.userId);
 
-    // Join Private Chat Room //
+    const userId = socket.userId.toString();
+
+    // Add user to online users
+    if (!onlineUsers.has(userId)) {
+        onlineUsers.set(userId, new Set());
+    }
+
+    onlineUsers.get(userId).add(socket.id);
+
+    // Send online users list
+    io.emit("onlineUsers", Array.from(onlineUsers.keys()));
+
+    // Join Conversation Room
     socket.on("joinRoom", async (conversationId) => {
+        try {
+            if (!mongoose.Types.ObjectId.isValid(conversationId)) {
+                socket.emit("joinRoomError", "Invalid conversation ID");
+                return;
+            }
 
-        if (!mongoose.Types.ObjectId.isValid(conversationId)) {
-            socket.emit("joinRoomError", "Invalid conversation ID");
-            return;
+            const conversation = await conversationModel.findOne({
+                _id: conversationId,
+                participants: socket.userId
+            });
+
+            if (!conversation) {
+                socket.emit(
+                    "joinRoomError",
+                    "Conversation not found or unauthorized"
+                );
+                return;
+            }
+
+            socket.join(conversationId.toString());
+
+            socket.emit("joinedRoom", conversationId);
+
+        } catch (error) {
+            console.log("Join room error:", error.message);
+            socket.emit("joinRoomError", "Unable to join conversation");
         }
-
-        const conversation = await conversationModel.findOne({
-            _id: conversationId,
-            participants: socket.userId
-        });
-
-        if (!conversation) {
-            socket.emit("joinRoomError", "Conversation not found or unauthorized");
-            return;
-        }
-
-        socket.join(conversationId);
-
-        console.log(`${socket.userId} joined room: ${conversationId}`);
-
-        socket.emit("joinedRoom", conversationId);
     });
 
+    // Typing Event
     socket.on("typing", (conversationId) => {
-        socket.to(conversationId).emit("userTyping", conversationId);
+        const roomId = conversationId?.toString();
+
+        if (roomId && socket.rooms.has(roomId)) {
+            socket.to(roomId).emit("userTyping", roomId);
+        }
     });
 
+    // Stop Typing Event
     socket.on("stopTyping", (conversationId) => {
-        socket.to(conversationId).emit("userStoppedTyping", conversationId);
+        const roomId = conversationId?.toString();
+
+        if (roomId && socket.rooms.has(roomId)) {
+            socket.to(roomId).emit("userStoppedTyping", roomId);
+        }
     });
 
+    // User Disconnection
     socket.on("disconnect", () => {
-        console.log("User disconnected:", socket.id);
+        console.log("User disconnected:", userId);
+
+        const userSockets = onlineUsers.get(userId);
+
+        if (userSockets) {
+            userSockets.delete(socket.id);
+
+            if (userSockets.size === 0) {
+                onlineUsers.delete(userId);
+            }
+        }
+
+        // Update online users list
+        io.emit("onlineUsers", Array.from(onlineUsers.keys()));
     });
 });
 
-
-app.use(cors());
-app.use(express.json());
-
+// API Routes
 app.use("/api/user", userRouter);
 app.use("/api/conversation", conversationRouter);
-app.use("/api/message", messageRouter)
+app.use("/api/message", messageRouter);
 
-connectDB();
-
+// Default Route
 app.get("/", (req, res) => {
     res.send("Chat App Backend is running");
 });
 
-server.listen(process.env.PORT, () => {
-    console.log(`Server running on port ${process.env.PORT}`);
+// Database Connection and Server Start
+const PORT = process.env.PORT || 5000;
+
+connectDB();
+
+server.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
 });
