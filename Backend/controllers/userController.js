@@ -134,9 +134,9 @@ const getProfile = async (req, res) => {
 
 const getAllUsers = async (req, res) => {
     try {
-        const users = await userModel.find({
-            _id: { $ne: req.userId }
-        }).select("name email profileImage");
+        const users = await userModel
+            .find({ _id: { $ne: req.userId } })
+            .select("name email profileImage lastSeen");
 
         res.status(200).json({
             success: true,

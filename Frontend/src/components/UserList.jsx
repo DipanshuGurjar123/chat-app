@@ -1,6 +1,7 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import api from "../services/api";
+import socket from "../socket";
 import UserItem from "./UserItem";
 
 function UserList({ onSelectUser, onlineUsers = [] }) {
@@ -8,10 +9,11 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    const fetchUsers = async () => {
+    const fetchUsers = useCallback(async () => {
         try {
             const response = await api.get("/user/all");
             setUsers(response.data.users);
+            setError("");
         } catch (error) {
             setError(
                 error.response?.data?.message ||
@@ -20,11 +22,21 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         fetchUsers();
-    }, []);
+
+        const handleOnlineUsers = () => {
+            fetchUsers();
+        };
+
+        socket.on("onlineUsers", handleOnlineUsers);
+
+        return () => {
+            socket.off("onlineUsers", handleOnlineUsers);
+        };
+    }, [fetchUsers]);
 
     if (loading) {
         return <p className="p-4">Loading users...</p>;

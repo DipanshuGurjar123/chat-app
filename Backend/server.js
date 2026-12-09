@@ -5,6 +5,7 @@ const jwt = require("jsonwebtoken");
 const cors = require("cors");
 const mongoose = require("mongoose");
 const { Server } = require("socket.io");
+const userModel = require("./models/userModel");
 
 require("dotenv").config();
 
@@ -124,8 +125,10 @@ io.on("connection", (socket) => {
     });
 
     // User Disconnection
-    socket.on("disconnect", () => {
-        console.log("User disconnected:", userId);
+    socket.on("disconnect", async () => {
+        const userId = socket.userId;
+
+        if (!userId) return;
 
         const userSockets = onlineUsers.get(userId);
 
@@ -134,10 +137,13 @@ io.on("connection", (socket) => {
 
             if (userSockets.size === 0) {
                 onlineUsers.delete(userId);
+
+                await userModel.findByIdAndUpdate(userId, {
+                    lastSeen: new Date()
+                });
             }
         }
 
-        // Update online users list
         io.emit("onlineUsers", Array.from(onlineUsers.keys()));
     });
 });
