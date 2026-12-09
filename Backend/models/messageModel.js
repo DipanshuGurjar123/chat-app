@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 const messageSchema = new mongoose.Schema(
@@ -18,6 +19,11 @@ const messageSchema = new mongoose.Schema(
             type: String,
             required: true,
             trim: true
+        },
+
+        isEdited: {
+            type: Boolean,
+            default: false
         }
     },
     {

@@ -180,12 +180,14 @@ const editMessage = async (req, res) => {
                 sender: req.userId
             },
             {
-                message: message.trim()
+                message: message.trim(),
+                isEdited: true
             },
             {
                 returnDocument: "after"
             }
         );
+
 
         if (!updatedMessage) {
             return res.status(404).json({
@@ -193,6 +195,18 @@ const editMessage = async (req, res) => {
                 message: "Message not found or unauthorized"
             });
         }
+
+        await updatedMessage.populate(
+            "sender",
+            "name email profileImage"
+        );
+
+        const io = getIO();
+
+        io.to(updatedMessage.conversationId.toString()).emit(
+            "messageEdited",
+            updatedMessage
+        );
 
         res.status(200).json({
             success: true,
