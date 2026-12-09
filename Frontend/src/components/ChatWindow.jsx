@@ -11,6 +11,8 @@ function ChatWindow({ conversation }) {
     const [editingMessageId, setEditingMessageId] = useState(null);
     const [editedText, setEditedText] = useState("");
 
+    const [isTyping, setIsTyping] = useState(false);
+
     const messagesEndRef = useRef(null);
 
     const currentUser = JSON.parse(
@@ -156,6 +158,38 @@ function ChatWindow({ conversation }) {
             behavior: "smooth"
         });
     }, [messages]);
+
+    // Typing indicator
+    useEffect(() => {
+        const handleUserTyping = (conversationId) => {
+            console.log("Typing event received:", conversationId);
+            console.log("Current conversation:", conversation?._id);
+
+            if (
+                conversationId?.toString() ===
+                conversation?._id?.toString()
+            ) {
+                setIsTyping(true);
+            }
+        };
+
+        const handleUserStoppedTyping = (conversationId) => {
+            if (
+                conversationId?.toString() ===
+                conversation?._id?.toString()
+            ) {
+                setIsTyping(false);
+            }
+        };
+
+        socket.on("userTyping", handleUserTyping);
+        socket.on("userStoppedTyping", handleUserStoppedTyping);
+
+        return () => {
+            socket.off("userTyping", handleUserTyping);
+            socket.off("userStoppedTyping", handleUserStoppedTyping);
+        };
+    }, [conversation?._id]);
 
     // Handle newly sent message
     const handleMessageSent = (newMessage) => {
@@ -369,6 +403,14 @@ function ChatWindow({ conversation }) {
                 })}
             </div>
 
+            {/* typing indicator */}
+            {isTyping && (
+                <p className="text-sm italic text-gray-500">
+                    Typing...
+                </p>
+            )}
+
+            {/* auto scroll to the latest message */}
             <div ref={messagesEndRef}></div>
 
             {/* Message Input */}

@@ -76,6 +76,14 @@ io.on("connection", (socket) => {
         socket.emit("joinedRoom", conversationId);
     });
 
+    socket.on("typing", (conversationId) => {
+        socket.to(conversationId).emit("userTyping", conversationId);
+    });
+
+    socket.on("stopTyping", (conversationId) => {
+        socket.to(conversationId).emit("userStoppedTyping", conversationId);
+    });
+
     socket.on("disconnect", () => {
         console.log("User disconnected:", socket.id);
     });

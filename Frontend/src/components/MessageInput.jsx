@@ -1,10 +1,12 @@
-
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import api from "../services/api";
+import socket from "../socket";
 
 function MessageInput({ conversationId, onMessageSent }) {
     const [message, setMessage] = useState("");
     const [loading, setLoading] = useState(false);
+
+    const typingTimeout = useRef(null);
 
     const handleSendMessage = async (e) => {
         e.preventDefault();
@@ -35,6 +37,25 @@ function MessageInput({ conversationId, onMessageSent }) {
         }
     };
 
+    const handleTyping = () => {
+        console.log("Typing User:", conversationId);
+
+        socket.emit("typing", conversationId);
+
+        clearTimeout(typingTimeout.current);
+
+        typingTimeout.current = setTimeout(() => {
+            socket.emit("stopTyping", conversationId);
+        }, 1000);
+    };
+
+    useEffect(() => {
+        return () => {
+            clearTimeout(typingTimeout.current);
+            socket.emit("stopTyping", conversationId);
+        };
+    }, [conversationId]);
+
     return (
         <form
             onSubmit={handleSendMessage}
@@ -43,7 +64,10 @@ function MessageInput({ conversationId, onMessageSent }) {
             <input
                 type="text"
                 value={message}
-                onChange={(e) => setMessage(e.target.value)}
+                onChange={(e) => {
+                    setMessage(e.target.value);
+                    handleTyping();
+                }}
                 placeholder="Type a message..."
                 className="flex-1 rounded-lg border px-4 py-2 outline-none focus:border-blue-500"
             />
