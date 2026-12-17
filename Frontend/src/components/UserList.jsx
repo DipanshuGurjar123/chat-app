@@ -8,6 +8,7 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [search, setSearch] = useState("");
 
     const fetchUsers = useCallback(async () => {
         try {
@@ -29,7 +30,6 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
                 currentUser?._id || currentUser?.id
             )?.toString();
 
-            // Create unread count map
             const unreadCounts = {};
 
             conversations.forEach((conversation) => {
@@ -44,7 +44,6 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
                 }
             });
 
-            // Attach unread count to every user
             const updatedUsers = fetchedUsers.map((user) => ({
                 ...user,
                 unreadCount: unreadCounts[user._id.toString()] || 0
@@ -66,21 +65,10 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
     useEffect(() => {
         fetchUsers();
 
-        const handleOnlineUsers = () => {
-            fetchUsers();
-        };
-
-        const handleReceiveMessage = () => {
-            fetchUsers();
-        };
-
-        const handleMessagesSeen = () => {
-            fetchUsers();
-        };
-
-        const handleMessageDeleted = () => {
-            fetchUsers();
-        };
+        const handleOnlineUsers = () => fetchUsers();
+        const handleReceiveMessage = () => fetchUsers();
+        const handleMessagesSeen = () => fetchUsers();
+        const handleMessageDeleted = () => fetchUsers();
 
         socket.on("onlineUsers", handleOnlineUsers);
         socket.on("receiveMessage", handleReceiveMessage);
@@ -95,6 +83,15 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
         };
     }, [fetchUsers]);
 
+    const filteredUsers = users.filter((user) => {
+        const query = search.toLowerCase().trim();
+
+        return (
+            user.name?.toLowerCase().includes(query) ||
+            user.email?.toLowerCase().includes(query)
+        );
+    });
+
     if (loading) {
         return <p className="p-4">Loading users...</p>;
     }
@@ -105,17 +102,27 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
 
     return (
         <div className="p-4">
+
             <h2 className="mb-4 text-xl font-bold">
                 Users
             </h2>
 
-            {users.length === 0 ? (
+            {/* Search Input */}
+            <input
+                type="text"
+                placeholder="Search users..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="mb-4 w-full rounded-lg border border-gray-300 px-4 py-2 outline-none focus:border-blue-500"
+            />
+
+            {filteredUsers.length === 0 ? (
                 <p className="text-gray-500">
                     No users found
                 </p>
             ) : (
                 <div className="space-y-3">
-                    {users.map((user) => (
+                    {filteredUsers.map((user) => (
                         <UserItem
                             key={user._id}
                             user={user}
@@ -126,6 +133,7 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
                     ))}
                 </div>
             )}
+
         </div>
     );
 }
