@@ -6,6 +6,7 @@ const cors = require("cors");
 const mongoose = require("mongoose");
 const { Server } = require("socket.io");
 const userModel = require("./models/userModel");
+const messageModel = require("./models/messageModel");
 
 require("dotenv").config();
 
@@ -105,6 +106,116 @@ io.on("connection", (socket) => {
             socket.emit("joinRoomError", "Unable to join conversation");
         }
     });
+
+
+    // Message Delivered Event
+    socket.on("messageDelivered", async (messageId) => {
+        try {
+            if (!mongoose.Types.ObjectId.isValid(messageId)) {
+                return;
+            }
+
+            const message = await messageModel.findById(messageId);
+
+            if (!message) return;
+
+            // Verify receiver belongs to conversation
+            const conversation = await conversationModel.findOne({
+                _id: message.conversationId,
+                participants: socket.userId
+            });
+
+            if (!conversation) return;
+
+            // Sender cannot mark own message as delivered
+            if (message.sender.toString() === socket.userId.toString()) {
+                return;
+            }
+
+            // Update only sent messages
+            if (message.status === "sent") {
+                message.status = "delivered";
+                message.deliveredAt = new Date();
+
+                await message.save();
+
+                // Notify conversation participants
+                io.to(message.conversationId.toString()).emit(
+                    "messageStatusUpdated",
+                    {
+                        messageId: message._id,
+                        status: message.status,
+                        deliveredAt: message.deliveredAt,
+                        seenAt: message.seenAt
+                    }
+                );
+            }
+
+        } catch (error) {
+            console.log("Message delivery error:", error.message);
+        }
+    });
+
+
+
+    // Message Seen Event
+    socket.on("messageSeen", async (conversationId) => {
+        try {
+            if (!mongoose.Types.ObjectId.isValid(conversationId)) {
+                return;
+            }
+
+            const conversation = await conversationModel.findOne({
+                _id: conversationId,
+                participants: socket.userId
+            });
+
+            if (!conversation) return;
+
+            // Find unread messages sent by the other participant
+            const messages = await messageModel.find({
+                conversationId,
+                sender: { $ne: socket.userId },
+                status: { $ne: "seen" }
+            });
+
+            if (messages.length === 0) return;
+
+            const seenAt = new Date();
+
+            await messageModel.updateMany(
+                {
+                    conversationId,
+                    sender: { $ne: socket.userId },
+                    status: { $ne: "seen" }
+                },
+                {
+                    $set: {
+                        status: "seen",
+                        seenAt,
+                        deliveredAt: seenAt
+                    }
+                }
+            );
+
+            // Notify conversation participants
+            io.to(conversationId.toString()).emit(
+                "messagesSeen",
+                {
+                    conversationId,
+                    messageIds: messages.map((message) =>
+                        message._id.toString()
+                    ),
+                    seenAt
+                }
+            );
+
+        } catch (error) {
+            console.log("Message seen error:", error.message);
+        }
+    });
+
+
 
     // Typing Event
     socket.on("typing", (conversationId) => {

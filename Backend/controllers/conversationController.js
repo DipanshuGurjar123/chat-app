@@ -1,3 +1,4 @@
+
 const conversationModel = require("../models/conversationModel");
 const messageModel = require("../models/messageModel");
 
@@ -43,6 +44,7 @@ const createConversation = async (req, res) => {
             message: "Conversation created successfully",
             conversation
         });
+
     } catch (error) {
         res.status(500).json({
             success: false,
@@ -60,23 +62,37 @@ const getConversations = async (req, res) => {
             .populate("participants", "name email profileImage")
             .sort({ updatedAt: -1 });
 
-        const conversationsWithLastMessage = await Promise.all(
+        const conversationsWithDetails = await Promise.all(
             conversations.map(async (conversation) => {
+
                 const lastMessage = await messageModel
                     .findOne({
                         conversationId: conversation._id
                     })
                     .populate("sender", "name email profileImage")
                     .sort({ createdAt: -1 });
-                return { ...conversation._doc, lastMessage };
+
+                // Count unread messages
+                const unreadCount = await messageModel.countDocuments({
+                    conversationId: conversation._id,
+                    sender: { $ne: req.userId },
+                    status: { $ne: "seen" }
+                });
+
+                return {
+                    ...conversation._doc,
+                    lastMessage,
+                    unreadCount
+                };
             })
-        )
+        );
 
         res.status(200).json({
             success: true,
             message: "Conversations retrieved successfully",
-            conversations: conversationsWithLastMessage
+            conversations: conversationsWithDetails
         });
+
     } catch (error) {
         res.status(500).json({
             success: false,
@@ -85,4 +101,7 @@ const getConversations = async (req, res) => {
     }
 };
 
-module.exports = { createConversation, getConversations };
+module.exports = {
+    createConversation,
+    getConversations
+};

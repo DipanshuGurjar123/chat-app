@@ -222,4 +222,106 @@ const editMessage = async (req, res) => {
     }
 };
 
-module.exports = { sendMessage, getMessages, deleteMessage, editMessage }
+
+const updateMessageStatus = async (req, res) => {
+    try {
+        const { messageId } = req.params;
+        const { status } = req.body;
+
+        if (!mongoose.Types.ObjectId.isValid(messageId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid message ID"
+            });
+        }
+
+        if (!["delivered", "seen"].includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid message status"
+            });
+        }
+
+        const message = await messageModel.findById(messageId);
+
+        if (!message) {
+            return res.status(404).json({
+                success: false,
+                message: "Message not found"
+            });
+        }
+
+        // Check conversation membership
+        const conversation = await conversationModel.findOne({
+            _id: message.conversationId,
+            participants: req.userId
+        });
+
+        if (!conversation) {
+            return res.status(403).json({
+                success: false,
+                message: "Unauthorized"
+            });
+        }
+
+        // Sender cannot mark their own message as delivered or seen
+        if (message.sender.toString() === req.userId.toString()) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot update your own message status"
+            });
+        }
+
+        // Prevent status from moving backwards
+        const statusOrder = {
+            sent: 1,
+            delivered: 2,
+            seen: 3
+        };
+
+        if (statusOrder[status] > statusOrder[message.status]) {
+            message.status = status;
+
+            if (status === "delivered") {
+                message.deliveredAt = new Date();
+            }
+
+            if (status === "seen") {
+                message.seenAt = new Date();
+
+                if (!message.deliveredAt) {
+                    message.deliveredAt = new Date();
+                }
+            }
+
+            await message.save();
+        }
+
+        const io = getIO();
+
+        io.to(message.conversationId.toString()).emit(
+            "messageStatusUpdated",
+            {
+                messageId: message._id,
+                status: message.status,
+                deliveredAt: message.deliveredAt,
+                seenAt: message.seenAt
+            }
+        );
+
+        res.status(200).json({
+            success: true,
+            message: "Message status updated",
+            data: message
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+
+module.exports = { sendMessage, getMessages, deleteMessage, editMessage, updateMessageStatus }

@@ -1,5 +1,10 @@
 
-function UserItem({ user, onSelectUser, isOnline }) {
+function UserItem({
+    user,
+    onSelectUser,
+    isOnline,
+    unreadCount = 0
+}) {
 
     const formatLastSeen = (lastSeen) => {
         if (!lastSeen) return "Offline";
@@ -30,7 +35,6 @@ function UserItem({ user, onSelectUser, isOnline }) {
         return `Last seen ${lastSeenDate.toLocaleDateString("en-IN")}`;
     };
 
-
     return (
         <div
             onClick={() => onSelectUser(user)}
@@ -38,6 +42,7 @@ function UserItem({ user, onSelectUser, isOnline }) {
         >
             {/* Profile Image */}
             <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-500 text-lg font-bold text-white">
+
                 {user.profileImage ? (
                     <img
                         src={user.profileImage}
@@ -50,16 +55,29 @@ function UserItem({ user, onSelectUser, isOnline }) {
 
                 {/* Online Indicator */}
                 <span
-                    className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${isOnline ? "bg-green-500" : "bg-gray-400"
-                        }`}
+                    className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${
+                        isOnline ? "bg-green-500" : "bg-gray-400"
+                    }`}
                 />
             </div>
 
             {/* User Details */}
             <div className="min-w-0 flex-1">
-                <h3 className="truncate font-semibold text-gray-800">
-                    {user.name}
-                </h3>
+
+                <div className="flex items-center justify-between gap-2">
+
+                    <h3 className="truncate font-semibold text-gray-800">
+                        {user.name}
+                    </h3>
+
+                    {/* Unread Message Count */}
+                    {unreadCount > 0 && (
+                        <span className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-green-500 px-2 text-xs font-bold text-white">
+                            {unreadCount > 99 ? "99+" : unreadCount}
+                        </span>
+                    )}
+
+                </div>
 
                 <p className="truncate text-sm text-gray-500">
                     {user.email}
@@ -76,6 +94,7 @@ function UserItem({ user, onSelectUser, isOnline }) {
                             : "Offline"}
                     </p>
                 )}
+
             </div>
         </div>
     );

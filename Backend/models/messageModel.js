@@ -24,6 +24,22 @@ const messageSchema = new mongoose.Schema(
         isEdited: {
             type: Boolean,
             default: false
+        },
+        
+        status: {
+            type: String,
+            enum: ["sent", "delivered", "seen"],
+            default: "sent"
+        },
+
+        deliveredAt: {
+            type: Date,
+            default: null
+        },
+
+        seenAt: {
+            type: Date,
+            default: null
         }
     },
     {

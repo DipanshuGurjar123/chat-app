@@ -11,9 +11,48 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
 
     const fetchUsers = useCallback(async () => {
         try {
-            const response = await api.get("/user/all");
-            setUsers(response.data.users);
+            const [usersResponse, conversationsResponse] =
+                await Promise.all([
+                    api.get("/user/all"),
+                    api.get("/conversation")
+                ]);
+
+            const fetchedUsers = usersResponse.data.users || [];
+            const conversations =
+                conversationsResponse.data.conversations || [];
+
+            const currentUser = JSON.parse(
+                localStorage.getItem("user") || "null"
+            );
+
+            const currentUserId = (
+                currentUser?._id || currentUser?.id
+            )?.toString();
+
+            // Create unread count map
+            const unreadCounts = {};
+
+            conversations.forEach((conversation) => {
+                const otherUser = conversation.participants.find(
+                    (participant) =>
+                        participant._id.toString() !== currentUserId
+                );
+
+                if (otherUser) {
+                    unreadCounts[otherUser._id.toString()] =
+                        conversation.unreadCount || 0;
+                }
+            });
+
+            // Attach unread count to every user
+            const updatedUsers = fetchedUsers.map((user) => ({
+                ...user,
+                unreadCount: unreadCounts[user._id.toString()] || 0
+            }));
+
+            setUsers(updatedUsers);
             setError("");
+
         } catch (error) {
             setError(
                 error.response?.data?.message ||
@@ -31,10 +70,28 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
             fetchUsers();
         };
 
+        const handleReceiveMessage = () => {
+            fetchUsers();
+        };
+
+        const handleMessagesSeen = () => {
+            fetchUsers();
+        };
+
+        const handleMessageDeleted = () => {
+            fetchUsers();
+        };
+
         socket.on("onlineUsers", handleOnlineUsers);
+        socket.on("receiveMessage", handleReceiveMessage);
+        socket.on("messagesSeen", handleMessagesSeen);
+        socket.on("messageDeleted", handleMessageDeleted);
 
         return () => {
             socket.off("onlineUsers", handleOnlineUsers);
+            socket.off("receiveMessage", handleReceiveMessage);
+            socket.off("messagesSeen", handleMessagesSeen);
+            socket.off("messageDeleted", handleMessageDeleted);
         };
     }, [fetchUsers]);
 
@@ -64,6 +121,7 @@ function UserList({ onSelectUser, onlineUsers = [] }) {
                             user={user}
                             onSelectUser={onSelectUser}
                             isOnline={onlineUsers.includes(user._id)}
+                            unreadCount={user.unreadCount}
                         />
                     ))}
                 </div>

@@ -1,3 +1,4 @@
+
 import { useEffect, useState, useRef } from "react";
 import api from "../services/api";
 import socket from "../socket";
@@ -15,9 +16,42 @@ function ChatWindow({ conversation }) {
 
     const messagesEndRef = useRef(null);
 
+    // Track whether messages are loaded and room is joined
+    const messagesLoadedRef = useRef(false);
+    const roomJoinedRef = useRef(false);
+
     const currentUser = JSON.parse(
         localStorage.getItem("user") || "null"
     );
+
+    // Mark received messages as delivered
+    const markMessageDelivered = (message) => {
+        const senderId =
+            message.sender?._id?.toString() ||
+            message.sender?.toString();
+
+        const currentUserId = (
+            currentUser?._id || currentUser?.id
+        )?.toString();
+
+        if (
+            senderId !== currentUserId &&
+            message.status === "sent"
+        ) {
+            socket.emit("messageDelivered", message._id);
+        }
+    };
+
+    // Mark incoming messages as seen
+    const markMessagesAsSeen = () => {
+        if (
+            conversation?._id &&
+            messagesLoadedRef.current &&
+            roomJoinedRef.current
+        ) {
+            socket.emit("messageSeen", conversation._id);
+        }
+    };
 
     // Fetch messages
     const fetchMessages = async () => {
@@ -31,10 +65,25 @@ function ChatWindow({ conversation }) {
                 `/message/${conversation._id}`
             );
 
-            setMessages(response.data.data || []);
+            const fetchedMessages = response.data.data || [];
+
+            setMessages(fetchedMessages);
+
+            // Messages are now loaded
+            messagesLoadedRef.current = true;
+
+            // Mark incoming messages as delivered
+            fetchedMessages.forEach((message) => {
+                markMessageDelivered(message);
+            });
+
+            // Mark messages as seen if room is already joined
+            markMessagesAsSeen();
+
         } catch (error) {
             setError(
-                error.response?.data?.message || "Failed to load messages"
+                error.response?.data?.message ||
+                "Failed to load messages"
             );
         } finally {
             setLoading(false);
@@ -43,9 +92,13 @@ function ChatWindow({ conversation }) {
 
     // Fetch messages when conversation changes
     useEffect(() => {
+        messagesLoadedRef.current = false;
+        roomJoinedRef.current = false;
+
         setMessages([]);
         setEditingMessageId(null);
         setEditedText("");
+        setIsTyping(false);
 
         fetchMessages();
     }, [conversation?._id]);
@@ -55,7 +108,19 @@ function ChatWindow({ conversation }) {
         if (!conversation?._id) return;
 
         const handleJoinedRoom = (conversationId) => {
+            if (
+                conversationId?.toString() !==
+                conversation?._id?.toString()
+            ) {
+                return;
+            }
+
             console.log("Joined room:", conversationId);
+
+            roomJoinedRef.current = true;
+
+            // Now mark incoming messages as seen
+            markMessagesAsSeen();
         };
 
         const handleJoinError = (message) => {
@@ -68,6 +133,8 @@ function ChatWindow({ conversation }) {
         socket.emit("joinRoom", conversation._id);
 
         return () => {
+            roomJoinedRef.current = false;
+
             socket.off("joinedRoom", handleJoinedRoom);
             socket.off("joinRoomError", handleJoinError);
         };
@@ -83,6 +150,9 @@ function ChatWindow({ conversation }) {
                 return;
             }
 
+            // Mark received message as delivered
+            markMessageDelivered(newMessage);
+
             setMessages((prevMessages) => {
                 const alreadyExists = prevMessages.some(
                     (message) => message._id === newMessage._id
@@ -92,6 +162,9 @@ function ChatWindow({ conversation }) {
 
                 return [...prevMessages, newMessage];
             });
+
+            // Mark incoming messages as seen
+            markMessagesAsSeen();
         };
 
         socket.on("receiveMessage", handleReceiveMessage);
@@ -113,7 +186,8 @@ function ChatWindow({ conversation }) {
 
             setMessages((prevMessages) =>
                 prevMessages.filter(
-                    (message) => message._id !== messageId.toString()
+                    (message) =>
+                        message._id.toString() !== messageId.toString()
                 )
             );
         };
@@ -151,8 +225,74 @@ function ChatWindow({ conversation }) {
         };
     }, [conversation?._id]);
 
+    // Update delivered status in real time
+    useEffect(() => {
+        const handleMessageStatusUpdated = (updatedStatus) => {
+            setMessages((prevMessages) =>
+                prevMessages.map((message) =>
+                    message._id.toString() ===
+                    updatedStatus.messageId.toString()
+                        ? {
+                            ...message,
+                            status: updatedStatus.status,
+                            deliveredAt: updatedStatus.deliveredAt,
+                            seenAt: updatedStatus.seenAt
+                        }
+                        : message
+                )
+            );
+        };
 
-    // Auto scroll to the latest message
+        socket.on(
+            "messageStatusUpdated",
+            handleMessageStatusUpdated
+        );
+
+        return () => {
+            socket.off(
+                "messageStatusUpdated",
+                handleMessageStatusUpdated
+            );
+        };
+    }, []);
+
+    // Update messages when they are seen
+    useEffect(() => {
+        const handleMessagesSeen = ({
+            conversationId,
+            messageIds,
+            seenAt
+        }) => {
+            if (
+                conversationId?.toString() !==
+                conversation?._id?.toString()
+            ) {
+                return;
+            }
+
+            setMessages((prevMessages) =>
+                prevMessages.map((message) =>
+                    messageIds.some(
+                        (id) => id.toString() === message._id.toString()
+                    )
+                        ? {
+                            ...message,
+                            status: "seen",
+                            seenAt
+                        }
+                        : message
+                )
+            );
+        };
+
+        socket.on("messagesSeen", handleMessagesSeen);
+
+        return () => {
+            socket.off("messagesSeen", handleMessagesSeen);
+        };
+    }, [conversation?._id]);
+
+    // Auto scroll
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({
             behavior: "smooth"
@@ -162,9 +302,6 @@ function ChatWindow({ conversation }) {
     // Typing indicator
     useEffect(() => {
         const handleUserTyping = (conversationId) => {
-            console.log("Typing event received:", conversationId);
-            console.log("Current conversation:", conversation?._id);
-
             if (
                 conversationId?.toString() ===
                 conversation?._id?.toString()
@@ -210,7 +347,8 @@ function ChatWindow({ conversation }) {
             await api.delete(`/message/${messageId}`);
         } catch (error) {
             console.error(
-                error.response?.data?.message || "Failed to delete message"
+                error.response?.data?.message ||
+                "Failed to delete message"
             );
         }
     };
@@ -243,9 +381,11 @@ function ChatWindow({ conversation }) {
 
             setEditingMessageId(null);
             setEditedText("");
+
         } catch (error) {
             console.error(
-                error.response?.data?.message || "Failed to edit message"
+                error.response?.data?.message ||
+                "Failed to edit message"
             );
         }
     };
@@ -266,7 +406,8 @@ function ChatWindow({ conversation }) {
                 <h2 className="font-semibold text-lg">
                     {conversation.participants?.find(
                         (participant) =>
-                            participant._id !== currentUser?.id
+                            participant._id?.toString() !==
+                            (currentUser?._id || currentUser?.id)?.toString()
                     )?.name || "Chat"}
                 </h2>
             </div>
@@ -297,23 +438,27 @@ function ChatWindow({ conversation }) {
                         message.sender?._id?.toString() ||
                         message.sender?.toString();
 
-                    const currentUserId = currentUser?.id?.toString();
+                    const currentUserId = (
+                        currentUser?._id || currentUser?.id
+                    )?.toString();
 
                     const isMyMessage = senderId === currentUserId;
 
                     return (
                         <div
                             key={message._id}
-                            className={`flex ${isMyMessage
-                                ? "justify-end"
-                                : "justify-start"
-                                }`}
+                            className={`flex ${
+                                isMyMessage
+                                    ? "justify-end"
+                                    : "justify-start"
+                            }`}
                         >
                             <div
-                                className={`max-w-[75%] rounded-xl p-3 shadow-sm ${isMyMessage
-                                    ? "bg-blue-500 text-white"
-                                    : "bg-white text-gray-800"
-                                    }`}
+                                className={`max-w-[75%] rounded-xl p-3 shadow-sm ${
+                                    isMyMessage
+                                        ? "bg-blue-500 text-white"
+                                        : "bg-white text-gray-800"
+                                }`}
                             >
                                 {editingMessageId === message._id ? (
                                     <div className="space-y-2">
@@ -373,7 +518,23 @@ function ChatWindow({ conversation }) {
                                         </div>
 
                                         {isMyMessage && (
-                                            <div className="mt-2 flex justify-end gap-3 text-xs">
+                                            <div className="mt-2 flex justify-end items-center gap-3 text-xs">
+
+                                                {/* Message Status */}
+                                                <span
+                                                    className={
+                                                        message.status === "seen"
+                                                            ? "text-sky-200 font-semibold"
+                                                            : "text-white/80"
+                                                    }
+                                                >
+                                                    {message.status === "seen"
+                                                        ? "✓✓ Seen"
+                                                        : message.status === "delivered"
+                                                            ? "✓✓ Delivered"
+                                                            : "✓ Sent"}
+                                                </span>
+
                                                 <button
                                                     onClick={() =>
                                                         handleEditClick(message)
@@ -401,17 +562,16 @@ function ChatWindow({ conversation }) {
                         </div>
                     );
                 })}
+
+                <div ref={messagesEndRef}></div>
             </div>
 
-            {/* typing indicator */}
+            {/* Typing indicator */}
             {isTyping && (
-                <p className="text-sm italic text-gray-500">
+                <p className="p-2 text-sm italic text-gray-500">
                     Typing...
                 </p>
             )}
-
-            {/* auto scroll to the latest message */}
-            <div ref={messagesEndRef}></div>
 
             {/* Message Input */}
             <MessageInput
