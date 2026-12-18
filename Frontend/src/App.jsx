@@ -67,6 +67,56 @@ function App() {
         };
     }, []);
 
+
+    useEffect(() => {
+        const handleNewMessage = (message) => {
+            const currentUser = JSON.parse(localStorage.getItem("user"));
+
+            const senderId =
+                message.sender?._id || message.sender;
+
+            // Apne message par notification nahi
+            if (senderId?.toString() === currentUser?._id?.toString()) {
+                return;
+            }
+
+            // Agar wahi conversation open hai toh notification nahi
+            if (
+                message.conversationId?.toString() ===
+                selectedConversation?._id?.toString()
+            ) {
+                return;
+            }
+
+            if (Notification.permission === "granted") {
+                new Notification("New Message", {
+                    body: message.message,
+                    icon: "/vite.svg"
+                });
+            }
+        };
+
+        socket.on("receiveMessage", handleNewMessage);
+
+        return () => {
+            socket.off("receiveMessage", handleNewMessage);
+        };
+    }, [selectedConversation]);
+
+
+    useEffect(() => {
+        if (!("Notification" in window)) {
+            console.log("Browser notifications are not supported");
+            return;
+        }
+
+        if (Notification.permission === "default") {
+            Notification.requestPermission();
+        }
+
+        console.log("Notification Permission:", Notification.permission);
+    }, []);
+
     // Login
     const handleLogin = () => {
         setIsAuthenticated(true);
